@@ -4,6 +4,7 @@ import { readFileSync } from 'node:fs';
 import vm from 'node:vm';
 import handler, {isOwner,validUpdate} from '../api/progress.js';
 import {ITEMS} from '../lib/checklist.js';
+import jarHandler, {validJarUpdate} from '../api/jar.js';
 test('only the two verified configured owner accounts qualify',()=>{
  const old=process.env.OWNER_EMAILS; process.env.OWNER_EMAILS='owner-one@example.com,owner-two@example.com';
  for(const email of ['owner-one@example.com','owner-two@example.com']) assert.equal(isOwner({email,email_verified:true}),true);
@@ -23,13 +24,20 @@ test('missing configuration fails closed without exposing checklist',async()=>{
  const previous=process.env.BLOB_READ_WRITE_TOKEN; const store=process.env.BLOB_STORE_ID;delete process.env.BLOB_READ_WRITE_TOKEN;delete process.env.BLOB_STORE_ID;
  try{const res=response();await handler({method:'GET',headers:{}},res);assert.equal(res.code,503);assert.equal(res.body.groups,undefined);assert.equal(res.body.checks,undefined);}finally{if(previous)process.env.BLOB_READ_WRITE_TOKEN=previous;if(store)process.env.BLOB_STORE_ID=store;}
 });
-test('all 22 animation states render, with distinct ingredient forms',()=>{
+test('cookie jar renders from empty to full',()=>{
  const window={React:{createElement:(tag,props,...kids)=>({tag,props,kids})}};
- vm.runInNewContext(readFileSync('cookie-animation.js','utf8'),{window});
- const outputs=[];
- for(let d=0;d<=21;d++){const svg=window.CookieBake.scene(d);assert.equal(svg.tag,'svg');assert.equal(svg.props['aria-label'],window.CookieBake.caption(d));outputs.push(JSON.stringify(svg));}
- assert.ok(outputs[1].includes('flour-puff'));assert.ok(outputs[6].includes('rect'));assert.ok(outputs[7].includes('vanilla-stream'));assert.ok(outputs[9].includes('mixing-whisk'));assert.ok(outputs[10].includes('oven-heat'));assert.ok(outputs[21].includes('Every last bite!'));
- assert.equal(new Set(outputs).size,22);
+ vm.runInNewContext(readFileSync('cookie-jar.js','utf8'),{window});
+ const J=window.CookieJar;
+ assert.equal(J.visibleCookies(0,1200),0);assert.equal(J.visibleCookies(1,1200),1);assert.equal(J.visibleCookies(40,1200),40);assert.equal(J.visibleCookies(1200,1200),120);assert.equal(J.visibleCookies(5000,1200),120);
+ for(const c of [0,1,37,600,1200]){const svg=J.scene(c,1200);assert.equal(svg.tag,'svg');assert.equal(svg.props['aria-label'],J.caption(c,1200));}
+ assert.ok(J.caption(1200,1200).includes('full'));
+});
+test('jar updates accept only +1 or -1',()=>{
+ assert.ok(validJarUpdate({delta:1}));assert.ok(validJarUpdate({delta:-1}));
+ for(const b of [{delta:2},{delta:'1'},{delta:1,count:500},{},null]) assert.equal(validJarUpdate(b),false);
+});
+test('anonymous jar writes are rejected',async()=>{
+ for(const headers of [{},{authorization:'Bearer fake'}]){const res=response();await jarHandler({method:'PATCH',headers,body:{delta:1}},res);assert.equal(res.code,403);}
 });
 test('public bundle contains no checklist labels or owner addresses',()=>{
  const html=readFileSync('index.html','utf8');
