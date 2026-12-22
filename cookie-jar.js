@@ -10,7 +10,7 @@
     : count >= goal
       ? `${count.toLocaleString()} Thraunties. The jar is full!`
       : `${count.toLocaleString()} ${count === 1 ? 'cookie' : 'cookies'} in the jar`;
-  function scene(count, goal = 1200) {
+  function scene(count, goal = 1750) {
     const h = window.React.createElement;
     const el = (tag, props, ...kids) => h(tag, props, ...kids.flat());
     const n = visibleCookies(count, goal);
